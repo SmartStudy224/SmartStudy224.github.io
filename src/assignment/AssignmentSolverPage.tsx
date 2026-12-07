@@ -166,8 +166,7 @@ async function renderPdfPages(file: File, maxPages = MAX_IMAGE_COUNT): Promise<{
 }
 
 async function downloadConversationPdf(title: string, messages: ChatMessage[]): Promise<void> {
-  const { default: jspdfBundle } = await import('jspdf/dist/jspdf.umd.min.js');
-  const { jsPDF } = jspdfBundle;
+  const { jsPDF } = await import('jspdf');
   const document = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = document.internal.pageSize.getWidth();
   const pageHeight = document.internal.pageSize.getHeight();
@@ -229,7 +228,18 @@ async function downloadConversationPdf(title: string, messages: ChatMessage[]): 
   }
 
   const filename = title.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'assignment-chat';
-  document.save(`${filename}.pdf`);
+  const blob = document.output('blob');
+  if (blob.size === 0) throw new Error('The generated PDF is empty.');
+
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = `${filename}.pdf`;
+  link.style.display = 'none';
+  window.document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function AssignmentSolverPage({ onBack }: { onBack: () => void }) {
@@ -599,7 +609,8 @@ export function AssignmentSolverPage({ onBack }: { onBack: () => void }) {
     setError('');
     try {
       await downloadConversationPdf(activeChat.title, activeChat.messages);
-    } catch {
+    } catch (cause) {
+      console.error('[assignment] PDF export failed', cause);
       setError('The PDF could not be generated. Please try again.');
     }
   };
